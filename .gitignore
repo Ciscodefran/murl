@@ -1,0 +1,17 @@
+.env*
+!.env.example
+node_modules/
+*.log
+*.pem
+*.key
+*.sock
+known_hosts
+*.p12
+*.pfx
+*.ppk
+*.bak
+*.bak-*
+id_rsa*
+id_ed25519*
+.ssh/
+secrets/

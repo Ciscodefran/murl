@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+import http from 'node:http';
+import { writeFile } from 'node:fs/promises';
+import { parse, socketPath } from '../server/murl.js';
+
+const args = process.argv.slice(2);
+if (!args.length || args[0] === '--help') {
+  console.log('murl [--rotate] [--timeout 초] [-X METHOD] [-H HEADER] [-d DATA] [-o FILE] [--json] URL\nmurl ip | rotate | status | queue');
+  process.exit(args.length ? 0 : 1);
+}
+
+try {
+  const job = parse(args);
+  const response = await new Promise((resolve, reject) => {
+    const req = http.request({ socketPath: process.env.MURL_SOCKET || socketPath, method: 'POST' }, resolve);
+    req.on('error', reject);
+    req.end(JSON.stringify(args));
+  });
+  let raw = '';
+  response.setEncoding('utf8');
+  for await (const chunk of response) raw += chunk;
+  const result = JSON.parse(raw);
+  if (result.error) throw Error(result.error);
+  if (result.body !== undefined) {
+    const bytes = Buffer.from(result.body, 'base64');
+    if (job.output) await writeFile(job.output, bytes);
+    if (job.json) {
+      console.log(JSON.stringify({ status: result.status, headers: result.headers, ...(job.output ? { file: job.output } : { body: bytes.toString() }) }));
+    } else if (!job.output) {
+      process.stdout.write(bytes);
+      if (job.kind === 'ip') process.stdout.write('\n');
+    }
+  } else {
+    console.log(JSON.stringify(result));
+  }
+} catch (err) {
+  console.error('murl:', err.message);
+  process.exitCode = 1;
+}
